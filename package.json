@@ -7,6 +7,7 @@
   "author": "Justin Edmund <justin@jedmund.com>",
   "license": "SEE LICENSE IN LICENSE",
   "dependencies": {
+    "@redis/client": "^6.4.0",
     "@sapphire/decorators": "^6.2.0",
     "@sapphire/discord.js-utilities": "^7.3.3",
     "@sapphire/framework": "^5.5.1",
