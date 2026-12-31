@@ -1,4 +1,6 @@
 import "dotenv/config"
+// Installs the listeners that log errors thrown by subcommand handlers.
+import "@sapphire/plugin-subcommands/register"
 import { LogLevel, SapphireClient } from "@sapphire/framework"
 import { GatewayIntentBits } from "discord.js"
 import { Client } from "./services/connection.js"

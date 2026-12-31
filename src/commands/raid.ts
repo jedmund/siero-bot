@@ -9,11 +9,21 @@ import {
   MessageReaction,
   User,
   TextChannel,
+  PermissionFlagsBits,
 } from "discord.js"
 import { Subcommand } from "@sapphire/plugin-subcommands"
 import { ApplyOptions } from "@sapphire/decorators"
 
 const COMMAND_ID = process.env.RAID_COMMAND_ID ?? ""
+
+// Everything needed to post a signup sheet and track its reactions.
+const REQUIRED_PERMISSIONS = {
+  "View Channel": PermissionFlagsBits.ViewChannel,
+  "Send Messages": PermissionFlagsBits.SendMessages,
+  "Embed Links": PermissionFlagsBits.EmbedLinks,
+  "Add Reactions": PermissionFlagsBits.AddReactions,
+  "Read Message History": PermissionFlagsBits.ReadMessageHistory,
+}
 
 type Element = {
   name: string
@@ -107,8 +117,26 @@ export class RaidCommand extends Subcommand {
 
   public async chatInputCreate(interaction: ChatInputCommandInteraction) {
     await acknowledge(interaction)
+    try {
+      await this.createRaid(interaction)
+    } catch (error) {
+      // An unanswered deferral eventually becomes "The application did not respond".
+      console.error("Raid creation failed", error)
+      await interaction.editReply("I couldn't finish setting up the raid signup. Please try again later.")
+    }
+  }
+
+  private async createRaid(interaction: ChatInputCommandInteraction) {
     if (!interaction.guild || !(interaction.channel instanceof TextChannel)) {
       await interaction.editReply("Raid signup is available in server text channels.")
+      return
+    }
+    const missing = Object.entries(REQUIRED_PERMISSIONS)
+      .filter(([, flag]) => !interaction.appPermissions.has(flag))
+      .map(([name]) => name)
+    if (missing.length > 0) {
+      console.warn(`Raid creation blocked in channel ${interaction.channelId}; missing: ${missing.join(", ")}`)
+      await interaction.editReply(`I can't create a raid signup here. I'm missing these channel permissions: ${missing.join(", ")}.`)
       return
     }
     // Get raid parameters
@@ -149,8 +177,6 @@ export class RaidCommand extends Subcommand {
       content: pingMessage,
       embeds: [embed],
     })
-    await interaction.deleteReply()
-
     // Add reactions for each element
     await this.addElementReactions(message)
 
@@ -162,6 +188,8 @@ export class RaidCommand extends Subcommand {
       discordRelativeTime,
       minutes + hours * 60
     )
+    // Keep the deferred reply until setup succeeds so failures can be reported.
+    await interaction.deleteReply()
   }
 
   private async handleReaction(
