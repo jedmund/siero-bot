@@ -1,5 +1,6 @@
 import { runtime } from "../services/lifecycle.js"
 import { acknowledge } from "../services/interaction.js"
+import { CommandFailure } from "../services/commandFailure.js"
 import {
   EmbedBuilder,
   ChatInputCommandInteraction,
@@ -120,9 +121,7 @@ export class RaidCommand extends Subcommand {
     try {
       await this.createRaid(interaction)
     } catch (error) {
-      // An unanswered deferral eventually becomes "The application did not respond".
-      console.error("Raid creation failed", error)
-      await interaction.editReply("I couldn't finish setting up the raid signup. Please try again later.")
+      throw new CommandFailure("I couldn't finish setting up the raid signup. Please try again later.", { cause: error })
     }
   }
 

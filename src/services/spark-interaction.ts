@@ -1,3 +1,4 @@
+import { CommandFailure } from "./commandFailure.js"
 import { SparkInputError, SparkOverflowError } from "./sparks.js"
 
 /** A response failure after commit must never be reported as a failed save. */
@@ -17,10 +18,17 @@ export async function replyAfterSparkMutation<T>(
       await replyError(error.message)
       return
     }
-    await replyError(
+    throw new CommandFailure(
       "I couldn’t confirm your spark update. Check /spark progress before trying again.",
+      { cause: error },
     )
-    throw error
   }
-  await replySuccess(committed)
+  try {
+    await replySuccess(committed)
+  } catch (error) {
+    throw new CommandFailure(
+      "Your spark was saved, but I couldn’t show the result. Check /spark progress.",
+      { cause: error },
+    )
+  }
 }

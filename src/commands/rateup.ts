@@ -14,7 +14,8 @@ import { ApplyOptions } from "@sapphire/decorators"
 import type { ItemRateMap, RateMap } from "../utils/types.js"
 import Rateup from "../services/rateup.js"
 import Api from "../services/api.js"
-import { waitForOwnedComponent } from "../services/ownedComponent.js"
+import { CommandFailure, reportCommandFailure } from "../services/commandFailure.js"
+import { SelectionExpiredError, waitForOwnedComponent } from "../services/ownedComponent.js"
 import { parseRateupPair, RateupInputError } from "../services/rateupInput.js"
 import { renderHtmlBlock } from "../utils/formatting.js"
 
@@ -163,10 +164,8 @@ export class RateupCommand extends Subcommand {
       const rateup = new Rateup(interaction, rates)
       await rateup.execute()
     } catch (error) {
-      console.error("Error in chatInputSet:", error)
-      if (error instanceof RateupInputError)
-        await interaction.reply({ content: error.message, ephemeral: true })
-      else await this.handleCommandError(interaction, "setting rate-up values")
+      if (error instanceof RateupInputError || error instanceof CommandFailure) throw error
+      throw new CommandFailure("I couldn't confirm your rate-up settings. Check /rateup show before retrying.", { cause: error })
     }
   }
 
@@ -197,8 +196,7 @@ export class RateupCommand extends Subcommand {
         )
       }
     } catch (error) {
-      console.error("Error in chatInputShow:", error)
-      await this.handleCommandError(interaction, "showing rate-up values")
+      throw new CommandFailure("I couldn't show those rates. Please try again later.", { cause: error })
     }
   }
 
@@ -220,8 +218,7 @@ export class RateupCommand extends Subcommand {
       const rateups = await Api.copyRateups(user.id, interaction.user.id)
       await interaction.editReply(this.renderCopy(rateups, user.id))
     } catch (error) {
-      console.error("Error in chatInputCopy:", error)
-      await this.handleCommandError(interaction, "copying rate-up values")
+      throw new CommandFailure("I couldn't confirm the copy. Check /rateup show before retrying.", { cause: error })
     }
   }
 
@@ -236,8 +233,7 @@ export class RateupCommand extends Subcommand {
         content: `Your custom rateups were reset. Simulations use the configured default source, or ordinary pool rates if no defaults exist.`,
       })
     } catch (error) {
-      console.error("Error in chatInputReset:", error)
-      await this.handleCommandError(interaction, "resetting rate-up values")
+      throw new CommandFailure("I couldn't confirm the reset. Check /rateup show before retrying.", { cause: error })
     }
   }
 
@@ -377,7 +373,7 @@ export class RateupCommand extends Subcommand {
       }
     } catch (error) {
       // Handle timeout or other errors with interaction
-      if (error instanceof Error && error.message.includes("time")) {
+      if (error instanceof SelectionExpiredError) {
         // Button timeout - remove components to indicate expiration
         await interaction
           .editReply({
@@ -388,37 +384,11 @@ export class RateupCommand extends Subcommand {
             // Message may have been deleted, ignore errors
           })
       } else {
-        console.error("Error in handleRateCopyResponse:", error)
-        await interaction.editReply({
-          content:
-            "Could not confirm the copy. Check /rateup show before retrying.",
-          components: [],
-        })
+        await reportCommandFailure(
+          interaction,
+          new CommandFailure("Could not confirm the copy. Check /rateup show before retrying.", { cause: error }),
+        )
       }
-    }
-  }
-
-  private async handleCommandError(
-    interaction: Subcommand.ChatInputCommandInteraction,
-    action: string,
-  ) {
-    if (interaction.replied || interaction.deferred) {
-      await interaction
-        .editReply({
-          content: `There was an error while ${action}. Please try again later.`,
-        })
-        .catch(() => {
-          // Interaction may have expired
-        })
-    } else {
-      await interaction
-        .reply({
-          content: `There was an error while ${action}. Please try again later.`,
-          ephemeral: true,
-        })
-        .catch(() => {
-          // Interaction may have expired
-        })
     }
   }
 

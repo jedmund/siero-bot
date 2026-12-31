@@ -9,9 +9,7 @@ import { Subcommand } from "@sapphire/plugin-subcommands"
 import { ApplyOptions } from "@sapphire/decorators"
 import { acknowledge } from "../services/interaction.js"
 
-import Gacha, { SimulationValidationError } from "../services/gacha.js"
-import { CatalogueUnavailableError } from "../services/cache.js"
-import { GachaApiError } from "../services/gachaClient.js"
+import Gacha from "../services/gacha.js"
 import Until from "../services/until.js"
 
 import { Promotion, Season } from "../utils/enums.js"
@@ -238,7 +236,7 @@ export class GachaCommand extends Subcommand {
   public async chatInputSingle(
     interaction: Subcommand.ChatInputCommandInteraction,
   ): Promise<void> {
-    await this.safeReply(
+    await this.startReply(
       interaction,
       "Simulating a single draw...",
       async () => {
@@ -254,7 +252,7 @@ export class GachaCommand extends Subcommand {
   public async chatInputTen(
     interaction: Subcommand.ChatInputCommandInteraction,
   ): Promise<void> {
-    await this.safeReply(
+    await this.startReply(
       interaction,
       "Simulating a ten-part draw...",
       async () => {
@@ -270,7 +268,7 @@ export class GachaCommand extends Subcommand {
   public async chatInputSpark(
     interaction: Subcommand.ChatInputCommandInteraction,
   ): Promise<void> {
-    await this.safeReply(interaction, "Simulating a spark...", async () => {
+    await this.startReply(interaction, "Simulating a spark...", async () => {
       const promotion = this.getPromotion(
         interaction.options.getString("promotion"),
       )
@@ -334,16 +332,7 @@ export class GachaCommand extends Subcommand {
       interaction.options.getInteger("draws") ?? 300,
       interaction.options.getString("comparison") ?? "at_least",
     )
-    try {
-      await until.execute()
-    } catch (error) {
-      console.error("Until command failed", error)
-      await interaction.editReply(
-        error instanceof GachaApiError || error instanceof CatalogueUnavailableError || error instanceof SimulationValidationError
-          ? error.message
-          : "An error occurred while processing your request",
-      )
-    }
+    await until.execute()
   }
 
   public async chatInputOdds(
@@ -393,7 +382,7 @@ export class GachaCommand extends Subcommand {
 
   // Methods: Helpers
 
-  private async safeReply(
+  private async startReply(
     interaction: Subcommand.ChatInputCommandInteraction,
     initialMessage: string,
     callback: () => Promise<unknown>,
@@ -401,17 +390,6 @@ export class GachaCommand extends Subcommand {
     await acknowledge(interaction)
     await interaction.editReply(initialMessage)
 
-    try {
-      await callback()
-    } catch (error) {
-      console.error("Error in command execution:", error)
-      await interaction.editReply(
-        error instanceof SimulationValidationError ||
-          error instanceof GachaApiError ||
-          error instanceof CatalogueUnavailableError
-          ? error.message
-          : "An error occurred while processing your request",
-      )
-    }
+    await callback()
   }
 }

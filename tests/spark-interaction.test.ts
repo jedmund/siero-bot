@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { CommandFailure } from "../src/services/commandFailure.js"
 import { replyAfterSparkMutation } from "../src/services/spark-interaction.js"
 import { SparkInputError } from "../src/services/sparks.js"
 
@@ -45,13 +46,15 @@ void test("Discord response failure after commit never claims the save failed", 
         assert.fail("A committed save must not be described as failed")
       },
     ),
-    replyFailure,
+    (error) =>
+      error instanceof CommandFailure &&
+      error.cause === replyFailure &&
+      error.message.startsWith("Your spark was saved"),
   )
 })
 
 void test("unknown database outcome asks for progress and preserves the error", async () => {
   const databaseFailure = new Error("Connection lost during COMMIT")
-  const errors: string[] = []
   await assert.rejects(
     replyAfterSparkMutation(
       async () => {
@@ -60,13 +63,14 @@ void test("unknown database outcome asks for progress and preserves the error", 
       async () => {
         assert.fail("Unknown commit outcome cannot claim success")
       },
-      async (message) => {
-        errors.push(message)
+      async () => {
+        assert.fail("The central handler reports unexpected failures")
       },
     ),
-    (error) => error === databaseFailure,
+    (error) =>
+      error instanceof CommandFailure &&
+      error.cause === databaseFailure &&
+      error.message ===
+        "I couldn’t confirm your spark update. Check /spark progress before trying again.",
   )
-  assert.deepEqual(errors, [
-    "I couldn’t confirm your spark update. Check /spark progress before trying again.",
-  ])
 })
