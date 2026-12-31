@@ -23,11 +23,11 @@
     "@types/chance": "^1.1.8",
     "@types/pg": "^8.23.1",
     "@types/pluralize": "^0.0.33",
-    "eslint": "^10.11.0",
+    "eslint": "^10.17.0",
     "globals": "^17.13.0",
     "prettier": "^3.9.9",
     "tsx": "^4.23.15",
-    "typescript-eslint": "^8.71.0",
+    "typescript-eslint": "^8.77.0",
     "typescript": "^5.9.3",
     "@types/node": "^24.19.1"
   },
