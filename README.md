@@ -40,6 +40,11 @@ settings and balances. `DEFAULT_RATEUP_USER_ID` optionally names the Discord use
 whose saved rates are used when a caller has none. It is not inferred from the
 bot application's client ID. Omit it to use no default featured rates.
 
+`REDIS_URL` keeps active raid signups across restarts. On startup the bot reloads
+them, rebuilds each signup sheet from its Discord reactions, and still announces a
+raid that started up to 15 minutes earlier. Without it, raids work but are lost on
+restart. Set `RAID_TEST_REDIS_URL` to run the Redis tests, which use temporary keys.
+
 Before deploying this version, apply the Hensei typed rate-up identity migration
 ([API #494](https://github.com/jedmund/hensei-api/pull/494)), Classic III catalogue
 migration ([API #493](https://github.com/jedmund/hensei-api/pull/493)), and reviewed

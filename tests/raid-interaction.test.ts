@@ -7,13 +7,21 @@ import {
   TextChannel,
 } from "discord.js"
 import { RaidCommand } from "../src/commands/raid.js"
+import { raidTracker } from "../src/services/raidTracker.js"
+import type { RaidSignup } from "../src/services/raidStore.js"
 import { CommandFailure } from "../src/services/commandFailure.js"
 
 async function create(permissions: bigint, sendError?: Error) {
   const replies: string[] = []
   let sends = 0
+  let reactions = 0
+  const tracked: RaidSignup[] = []
+  const add = raidTracker.add.bind(raidTracker)
+  raidTracker.add = (raid) => {
+    tracked.push(raid)
+    return Promise.resolve()
+  }
   let deleted = false
-  const ends: (() => void)[] = []
   const channel = Object.assign(
     Object.create(TextChannel.prototype) as TextChannel,
     {
@@ -21,16 +29,11 @@ async function create(permissions: bigint, sendError?: Error) {
         sends++
         if (sendError) return Promise.reject(sendError)
         return Promise.resolve({
-          react: () => Promise.resolve(),
-          createReactionCollector: () => ({
-            on: (event: string, listener: (...args: unknown[]) => void) => {
-              if (event === "end")
-                ends.push(() => {
-                  listener(undefined, "shutdown")
-                })
-            },
-            stop: () => undefined,
-          }),
+          id: "99",
+          react: () => {
+            reactions++
+            return Promise.resolve()
+          },
         })
       },
     },
@@ -38,7 +41,7 @@ async function create(permissions: bigint, sendError?: Error) {
   const interaction = {
     deferred: false,
     replied: false,
-    guild: {},
+    guild: { id: "10" },
     channel,
     channelId: "1",
     appPermissions: new PermissionsBitField(permissions),
@@ -57,13 +60,14 @@ async function create(permissions: bigint, sendError?: Error) {
     },
   }
   const command = Object.create(RaidCommand.prototype) as RaidCommand
-  await command.chatInputCreate(
-    interaction as unknown as ChatInputCommandInteraction,
-  )
-  ends.forEach((end) => {
-    end()
-  })
-  return { replies, sends, deleted }
+  try {
+    await command.chatInputCreate(
+      interaction as unknown as ChatInputCommandInteraction,
+    )
+  } finally {
+    raidTracker.add = add
+  }
+  return { replies, sends, deleted, reactions, tracked }
 }
 
 const allowed =
@@ -87,5 +91,10 @@ void test("raid passes a failed post to the central failure handler", async () =
 })
 void test("raid clears the deferral after a twelve-hour signup is set up", async () => {
   const result = await create(allowed)
-  assert.deepEqual(result, { replies: [], sends: 1, deleted: true })
+  assert.equal(result.sends, 1)
+  assert.equal(result.reactions, 6)
+  assert.equal(result.deleted, true)
+  assert.equal(result.tracked[0].messageId, "99")
+  const wait = result.tracked[0].endsAt - Date.now()
+  assert.ok(wait > 11.9 * 3_600_000 && wait <= 12 * 3_600_000)
 })
