@@ -5,7 +5,8 @@ import { Subcommand } from "@sapphire/plugin-subcommands"
 import { ComponentType, EmbedBuilder } from "discord.js"
 import DrawableItem from "../interfaces/DrawableItem.js"
 import { renderHtmlBlock } from "../utils/formatting.js"
-import { waitForOwnedComponent } from "./ownedComponent.js"
+import { CommandFailure } from "./commandFailure.js"
+import { SelectionExpiredError, waitForOwnedComponent } from "./ownedComponent.js"
 import { SimulationValidationError } from "./simulation.js"
 import { generateConflictSelect } from "../utils/selectMenu.js"
 
@@ -54,8 +55,23 @@ class Rateup {
 
       await this.interaction.editReply(completed)
     } catch (error) {
-      console.error("Error in Rateup.execute:", error)
-      if (!committed) await this.handleExecuteError(error)
+      if (committed)
+        throw new CommandFailure(
+          "Your rates were saved, but I couldn't show them. Check /rateup show.",
+          { cause: error },
+        )
+      if (
+        !(error instanceof CatalogueValidationError) &&
+        !(error instanceof SimulationValidationError)
+      )
+        throw new CommandFailure(
+          "I couldn't confirm your rate-up settings. Check /rateup show before retrying.",
+          { cause: error },
+        )
+      await this.interaction.editReply({
+        content: error.message,
+        components: [],
+      })
     }
   }
 
@@ -77,54 +93,49 @@ class Rateup {
   }
 
   private async presentConflicts() {
-    try {
-      await this.interaction.editReply({
-        content: `${this.conflicts.length} conflicts were found when setting your rateups`,
+    await this.interaction.editReply({
+      content: `${this.conflicts.length} conflicts were found when setting your rateups`,
+    })
+
+    for (const [i, conflict] of this.conflicts.entries()) {
+      const select = generateConflictSelect(conflict.results)
+
+      // Edit the reply and wait for the result
+      const message = await this.interaction.editReply({
+        content: `(${i + 1} of ${
+          this.conflicts.length
+        }) Which item would you like to rate up?`,
+        components: [select],
       })
 
-      for (const [i, conflict] of this.conflicts.entries()) {
-        const select = generateConflictSelect(conflict.results)
+      try {
+        // Wait for the message component and handle the result
+        const collected = await waitForOwnedComponent(
+          message,
+          this.interaction.user.id,
+          "conflict",
+          ComponentType.StringSelect,
+          INTERACTION_TIMEOUT,
+        )
+        if (!collected.isStringSelectMenu())
+          throw new CatalogueValidationError("Invalid selection.")
 
-        // Edit the reply and wait for the result
-        const message = await this.interaction.editReply({
-          content: `(${i + 1} of ${
-            this.conflicts.length
-          }) Which item would you like to rate up?`,
-          components: [select],
-        })
-
-        try {
-          // Wait for the message component and handle the result
-          const collected = await waitForOwnedComponent(
-            message,
-            this.interaction.user.id,
-            "conflict",
-            ComponentType.StringSelect,
-            INTERACTION_TIMEOUT,
-          )
-          if (!collected.isStringSelectMenu())
-            throw new CatalogueValidationError("Invalid selection.")
-
-          await collected.deferUpdate()
-          const result = conflict.results.find(
-            (item) =>
-              `${item.drawableType}:${item.item_id}` === collected.values[0],
-          )
-          if (!result)
-            throw new CatalogueValidationError(
-              "Invalid selection. Your settings were preserved.",
-            )
-          this.rates.push({ item: result, rate: conflict.rate })
-        } catch (error) {
-          if (error instanceof CatalogueValidationError) throw error
+        await collected.deferUpdate()
+        const result = conflict.results.find(
+          (item) =>
+            `${item.drawableType}:${item.item_id}` === collected.values[0],
+        )
+        if (!result)
           throw new CatalogueValidationError(
-            "Selection expired or failed. Your settings were preserved; try again.",
+            "Invalid selection. Your settings were preserved.",
           )
-        }
+        this.rates.push({ item: result, rate: conflict.rate })
+      } catch (error) {
+        if (!(error instanceof SelectionExpiredError)) throw error
+        throw new CatalogueValidationError(
+          "Selection expired. Your settings were preserved; try again.",
+        )
       }
-    } catch (error) {
-      console.error("Error in presentConflicts:", error)
-      throw error // Re-throw to be caught by execute()
     }
   }
 
@@ -137,33 +148,6 @@ class Rateup {
     return new EmbedBuilder()
       .setDescription("These rates only apply to your simulations:")
       .addFields({ name: "Rates", value: renderHtmlBlock(details) })
-  }
-
-  // Methods: Helpers
-
-  private async handleExecuteError(error: unknown) {
-    const errorMessage =
-      error instanceof CatalogueValidationError ||
-      error instanceof SimulationValidationError
-        ? error.message
-        : "There was an error processing your rate-up request. Please try again."
-
-    try {
-      if (this.interaction.replied || this.interaction.deferred) {
-        await this.interaction.editReply({
-          content: errorMessage,
-          components: [],
-        })
-      } else {
-        await this.interaction.reply({
-          content: errorMessage,
-          ephemeral: true,
-        })
-      }
-    } catch (replyError) {
-      console.error("Failed to send error message:", replyError)
-      // Nothing more we can do if this fails
-    }
   }
 }
 

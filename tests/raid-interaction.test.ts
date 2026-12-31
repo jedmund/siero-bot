@@ -7,6 +7,7 @@ import {
   TextChannel,
 } from "discord.js"
 import { RaidCommand } from "../src/commands/raid.js"
+import { CommandFailure } from "../src/services/commandFailure.js"
 
 async function create(permissions: bigint, sendError?: Error) {
   const replies: string[] = []
@@ -77,10 +78,12 @@ void test("raid names missing channel permissions without posting", async () => 
   assert.equal(result.sends, 0)
   assert.match(result.replies[0], /permissions: Send Messages\.$/)
 })
-void test("raid reports a failed post instead of leaving the deferral open", async () => {
-  const result = await create(allowed, new Error("Missing Access"))
-  assert.equal(result.deleted, false)
-  assert.match(result.replies[0], /couldn't finish/)
+void test("raid passes a failed post to the central failure handler", async () => {
+  const cause = new Error("Missing Access")
+  await assert.rejects(
+    create(allowed, cause),
+    (error) => error instanceof CommandFailure && error.cause === cause,
+  )
 })
 void test("raid clears the deferral after a twelve-hour signup is set up", async () => {
   const result = await create(allowed)

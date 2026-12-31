@@ -28,11 +28,29 @@ void test("failed and unhandled commands are logged", async () => {
   await listeners.loadAll()
 
   try {
-    const command = { name: "raid", location: { full: "raid.ts" } }
+    const replies: string[] = []
+    const failed = {
+      id: "1",
+      commandName: "raid",
+      guildId: "10",
+      channelId: "11",
+      deferred: true,
+      isChatInputCommand: () => true,
+      options: { getSubcommand: () => "create" },
+      editReply: ({ content }: { content: string }) => {
+        replies.push(content)
+        return Promise.resolve()
+      },
+    }
     client.emit(
       SubcommandPluginEvents.ChatInputSubcommandError as never,
       new Error("Unknown interaction") as never,
-      { command } as never,
+      { interaction: failed } as never,
+    )
+    client.emit(
+      Events.ChatInputCommandError as never,
+      new Error("Second failure") as never,
+      { interaction: failed } as never,
     )
     client.emit(
       Events.UnknownChatInputCommand as never,
@@ -53,7 +71,18 @@ void test("failed and unhandled commands are logged", async () => {
     client.emit(Events.InteractionCreate as never, interaction as never)
     await new Promise((resolve) => setImmediate(resolve))
 
-    assert.ok(lines.some((line) => line.includes("Unknown interaction")))
+    // Exactly one line each proves the built-in listeners were replaced.
+    for (const [index, message] of [
+      "Unknown interaction",
+      "Second failure",
+    ].entries()) {
+      const logged = lines.filter((line) => line.includes(message))
+      assert.equal(logged.length, 1)
+      const id = /Error ID: `([\da-f]{8})`/.exec(replies[index])?.[1]
+      assert.ok(
+        id && logged[0].startsWith(`Command failure ${id}: /raid create`),
+      )
+    }
     assert.ok(lines.some((line) => line.includes("No handler for /gone")))
     assert.ok(
       lines.some((line) =>

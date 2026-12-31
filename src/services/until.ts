@@ -1,9 +1,9 @@
+import { reportCommandFailure } from "./commandFailure.js"
 import { runtime } from "./lifecycle.js"
 import { ComponentType, StringSelectMenuInteraction } from "discord.js"
 import { Subcommand } from "@sapphire/plugin-subcommands"
 
 import Api from "./api.js"
-import { CatalogueUnavailableError } from "./cache.js"
 import Gacha, { SimulationValidationError } from "./gacha.js"
 
 import { Promotion, Season } from "../utils/enums.js"
@@ -12,7 +12,7 @@ import { generateConflictSelect } from "../utils/selectMenu.js"
 import type DrawableItem from "../interfaces/DrawableItem.js"
 import isGranblueID from "../utils/isGranblueID.js"
 import fetchRateups from "../utils/fetchRateups.js"
-import { GachaClient, GachaApiError, type GachaResult } from "./gachaClient.js"
+import { GachaClient, type GachaResult } from "./gachaClient.js"
 import { oddsMessage } from "./oddsMessage.js"
 import { untilMessage } from "./untilMessage.js"
 import { drawableIdentity } from "./simulation.js"
@@ -72,32 +72,21 @@ class Until {
   }
 
   private async fetchItemAndSimulate() {
-    try {
-      // Fetch the item's info via Granblue ID
-      const fetchedItem = await Api.fetchItemInfoFromID(this.identifier, this)
+    // Fetch the item's info via Granblue ID
+    const fetchedItem = await Api.fetchItemInfoFromID(this.identifier, this)
 
-      // Convert null to undefined for type compatibility
-      this.item = fetchedItem || undefined
+    // Convert null to undefined for type compatibility
+    this.item = fetchedItem || undefined
 
-      if (!this.item) {
-        await this.interaction.editReply(
-          `No item found in the selected pool with ID \`${this.identifier}\``,
-        )
-        return
-      }
-
-      const result = await this.simulate()
-      await this.generateResponse(result)
-    } catch (error) {
-      console.error(`Error fetching item:`, error)
+    if (!this.item) {
       await this.interaction.editReply(
-        error instanceof CatalogueUnavailableError ||
-          error instanceof SimulationValidationError ||
-          error instanceof GachaApiError
-          ? error.message
-          : "Error fetching item information",
+        `No item found in the selected pool with ID \`${this.identifier}\``,
       )
+      return
     }
+
+    const result = await this.simulate()
+    await this.generateResponse(result)
   }
 
   private async presentOptions(
@@ -162,16 +151,7 @@ class Until {
       const result = await that.simulate()
       await that.generateResponse(result)
     } catch (error) {
-      console.error(`Error processing selection:`, error)
-      await input.editReply({
-        content:
-          error instanceof CatalogueUnavailableError ||
-          error instanceof SimulationValidationError ||
-          error instanceof GachaApiError
-            ? error.message
-            : "Error processing your selection",
-        components: [],
-      })
+      await reportCommandFailure(input, error)
     }
   }
 

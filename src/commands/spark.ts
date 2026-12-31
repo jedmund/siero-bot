@@ -205,17 +205,12 @@ export class SparkCommand extends Subcommand {
     const isSelf = providedUser === null
 
     await acknowledge(interaction)
-    try {
     const progress = await Api.fetchSpark(user.id)
 
     await interaction.editReply({
       content: this.formatDescription(user, isSelf, progress !== undefined),
       embeds: progress ? [this.generateEmbed(user, progress.spark)] : [],
     })
-    } catch (error) {
-      console.error("Spark progress failed", error)
-      await interaction.editReply("An error occurred while processing your request")
-    }
   }
 
   public async chatInputLeaderboard(
@@ -234,7 +229,6 @@ export class SparkCommand extends Subcommand {
     if (!guild) return
 
     await acknowledge(interaction)
-    try {
     const leaderboard = new Leaderboard(guild.id, "desc")
     const embed = await leaderboard.execute()
 
@@ -242,10 +236,6 @@ export class SparkCommand extends Subcommand {
       content: `Here is the current leaderboard for ${guild.name}:`,
       embeds: [embed],
     })
-    } catch (error) {
-      console.error("Spark leaderboard failed", error)
-      await interaction.editReply("An error occurred while processing your request")
-    }
   }
 
   public async chatInputReset(

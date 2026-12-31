@@ -5,6 +5,8 @@ import {
 } from "discord.js"
 import { runtime } from "./lifecycle.js"
 
+export class SelectionExpiredError extends Error {}
+
 export function waitForOwnedComponent(
   message: Message,
   userId: string,
@@ -25,7 +27,7 @@ export function waitForOwnedComponent(
     collector.on("collect", (interaction) => resolve(interaction))
     collector.on("end", (collected) => {
       unregister()
-      if (!collected.size) reject(new Error("Selection expired or cancelled"))
+      if (!collected.size) reject(new SelectionExpiredError("Selection expired or cancelled"))
     })
   })
 }

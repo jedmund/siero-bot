@@ -1,6 +1,7 @@
 import { Events, Listener } from "@sapphire/framework"
 import { ButtonInteraction } from "discord.js"
 
+import { reportCommandFailure } from "../services/commandFailure.js"
 import Gacha from "../services/gacha.js"
 
 import { Promotion, Season } from "../utils/enums.js"
@@ -43,13 +44,7 @@ export class HandleSparkButtonInteractionListener extends Listener<
         embeds: [embed],
       })
     } catch (error) {
-      console.error("Error handling spark button interaction:", error)
-      const payload = {
-        content: "There was an error processing your request.",
-      }
-      if (interaction.deferred || interaction.replied)
-        await interaction.editReply(payload)
-      else await interaction.reply({ ...payload, ephemeral: true })
+      await reportCommandFailure(interaction, error)
     }
   }
 }
